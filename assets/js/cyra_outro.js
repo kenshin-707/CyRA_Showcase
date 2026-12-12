@@ -409,11 +409,14 @@ class CyraOutroPresentation {
       switch (slide.type) {
         case "cold-open":
           slideContent = `
-            <div class="cyra-jp-tag">不可思議のカルテ // 終幕儀礼</div>
+            <div class="cyra-jp-tag">終幕儀礼 · Closing ceremony</div>
             <h1 class="cyra-glitch-title">${escapeHtml(d.ctf_name || "CyRA CTF")}</h1>
-            <div class="cyra-sub-title">CLOSING CEREMONY // FINAL TRANSMISSION</div>
+            <div class="cyra-sub-title">Final standings &amp; awards presentation</div>
             <button type="button" class="btn-cyra btn-cyra--primary" id="btn-cold-open-start">
-              <i class="fa-solid fa-play"></i> START CEREMONY (再生)
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <polygon points="6 4 20 12 6 20 6 4" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
+              </svg>
+              <span>Start ceremony</span>
             </button>
           `;
           break;
@@ -948,20 +951,20 @@ class CyraOutroPresentation {
         case "final-thanks":
           slideContent = `
             <div class="cyra-final-thanks-box">
-              <div class="cyra-jp-tag">作戦完了 // MISSION ACCOMPLISHED</div>
-              <h1 class="cyra-glitch-title" style="font-size: clamp(2.8rem, 6vw, 4.4rem);">THANK YOU FOR PLAYING</h1>
-              <div class="cyra-sub-title" style="font-size: clamp(1.2rem, 2.2vw, 1.6rem); color: var(--color-gold-winner);">
-                GRAND ESCAPE // 天気の子
+              <div class="cyra-jp-tag">作戦完了 · Closing ceremony</div>
+              <h1 class="cyra-glitch-title" style="font-size: clamp(2.4rem, 5vw, 3.8rem);">Thank you for playing</h1>
+              <div class="cyra-sub-title" style="font-size: 15px; color: var(--accent-gold, #e5b84b);">
+                Grand Escape · 天気の子
               </div>
-              <p class="text-muted font-mono" style="letter-spacing: 3px; font-size: 0.95rem; margin-bottom: 2.2rem;">
-                CYRA CTF 2026 // SEE YOU NEXT SEASON
+              <p class="text-muted font-mono" style="letter-spacing: 0.04em; font-size: 13px; margin-bottom: 24px;">
+                CyRA CTF 2026 · Department of Cyber Security
               </p>
               <div class="d-flex align-items-center justify-content-center gap-3 flex-wrap">
                 <button id="btn-replay-final" class="btn-cyra btn-cyra--secondary">
-                  <i class="fa-solid fa-rotate-left"></i> REPLAY TRANSMISSION
+                  Replay ceremony
                 </button>
-                <a href="/" class="btn-cyra btn-cyra--ghost">
-                  <i class="fa-solid fa-house"></i> RETURN TO PLATFORM
+                <a href="index.html" class="btn-cyra btn-cyra--ghost">
+                  Return to scoreboard
                 </a>
               </div>
             </div>

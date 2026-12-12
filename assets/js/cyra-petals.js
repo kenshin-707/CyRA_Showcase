@@ -53,11 +53,11 @@
   var PETAL_COUNT = width < 768 ? 24 : 42;
   var petals = [];
 
-  // Global breeze & wind state
+  // Global breeze & wind state (calm, unhurried drift)
   var globalWind = {
-    x: 0.8,
-    y: 0.25,
-    targetX: 0.8,
+    x: 0.35,
+    y: 0.06,
+    targetX: 0.35,
     gust: 0,
     gustDuration: 0
   };
@@ -80,16 +80,16 @@
       rotY: Math.random() * Math.PI * 2,       // Yaw (twisting)
       rotZ: Math.random() * Math.PI * 2,       // Roll (2D angle)
       
-      rotSpeedX: (Math.random() - 0.5) * 0.04 + 0.018,
-      rotSpeedY: (Math.random() - 0.5) * 0.05 + 0.024,
-      rotSpeedZ: (Math.random() - 0.5) * 0.03,
+      rotSpeedX: (Math.random() - 0.5) * 0.022 + 0.01,
+      rotSpeedY: (Math.random() - 0.5) * 0.026 + 0.012,
+      rotSpeedZ: (Math.random() - 0.5) * 0.016,
 
-      // Aerodynamic floating speeds
-      baseFallSpeed: 0.8 + (size / 24) * 0.85 + Math.random() * 0.45,
+      // Slow, serene aerodynamic floating speeds
+      baseFallSpeed: 0.32 + (size / 24) * 0.34 + Math.random() * 0.18,
       fallSpeed: 0,
       swayPhase: Math.random() * Math.PI * 2,
-      swaySpeed: 0.018 + Math.random() * 0.022,
-      swayAmp: 1.0 + Math.random() * 1.6,
+      swaySpeed: 0.011 + Math.random() * 0.012,
+      swayAmp: 0.65 + Math.random() * 0.95,
       
       depthAlpha: 0.75 + (size / 24) * 0.25
     };
@@ -118,14 +118,22 @@
     var w = p.width;
     var h = p.height;
 
-    // Gradient along petal length
+    // Gradient along petal length (richer pink in light mode for bright sky contrast)
+    var isLight = document.documentElement.getAttribute("data-bs-theme") === "light";
     var grad = ctx.createLinearGradient(0, 0, 0, -h);
-    grad.addColorStop(0, p.palette.base);
-    grad.addColorStop(0.45, p.palette.mid);
-    grad.addColorStop(1, p.palette.tip);
+    if (isLight) {
+      grad.addColorStop(0, "rgba(255, 224, 234, 0.94)");
+      grad.addColorStop(0.45, "rgba(244, 152, 182, 0.9)");
+      grad.addColorStop(1, "rgba(225, 95, 138, 0.88)");
+      ctx.shadowColor = "rgba(180, 60, 100, 0.2)";
+    } else {
+      grad.addColorStop(0, p.palette.base);
+      grad.addColorStop(0.45, p.palette.mid);
+      grad.addColorStop(1, p.palette.tip);
+      ctx.shadowColor = "rgba(255, 170, 190, 0.3)";
+    }
 
     ctx.fillStyle = grad;
-    ctx.shadowColor = "rgba(255, 170, 190, 0.3)";
     ctx.shadowBlur = 5;
 
     // Organic realistic Sakura petal shape with curved lobe and tip notch
@@ -170,7 +178,7 @@
     } else {
       globalWind.gust = 0;
       // Gently drift base wind
-      globalWind.targetX = 0.7 + Math.sin(now * 0.0008) * 0.5;
+      globalWind.targetX = 0.32 + Math.sin(now * 0.00045) * 0.24;
     }
     
     var currentWindX = globalWind.targetX + globalWind.gust;

@@ -1,7 +1,7 @@
 /**
- * CYRA CTF — Static Showcase Scoreboard & Analytics Engine
- * Manages podium rendering, live search/filtering, ECharts score graph,
- * and interactive team drill-down drawer.
+ * CyRA CTF 2026 — Showcase Scoreboard & Analytics Engine
+ * Manages summary figures, podium cards, ECharts timeline,
+ * live search/filtering, challenge matrix, and team telemetry drawer.
  */
 
 (function () {
@@ -13,19 +13,23 @@
   let outroData = {};
   let teamSolvesMap = {};
   let chartInstance = null;
+  let resizeBound = false;
 
-  // Color generator for ECharts lines
-  function getColor(str) {
-    const palette = [
-      "#ffd666", "#d5ddec", "#e69a6e", "#38bdf8", "#ff6080",
-      "#4ade80", "#c084fc", "#fb923c", "#f472b6", "#2dd4bf"
-    ];
-    let hash = 0;
-    for (let i = 0; i < str.length; i++) {
-      hash = str.charCodeAt(i) + ((hash << 5) - hash);
-    }
-    return palette[Math.abs(hash) % palette.length];
+  function isLightTheme() {
+    return document.documentElement.getAttribute("data-bs-theme") === "light";
   }
+
+  const BLOOD_ICON_SVG = `
+    <svg class="blood-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>
+  `.trim();
+
+  const CHEVRON_RIGHT_SVG = `
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path d="M9 18l6-6-6-6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>
+  `.trim();
 
   async function loadData() {
     if (window.__CYRA_DATA__) {
@@ -69,40 +73,53 @@
   }
 
   /* ------------------------------------------------------------------
-   * Telemetry Stats Overview
+   * Summary Figures
    * ------------------------------------------------------------------ */
   function renderStats() {
-    const totalTeams = scoreboardData.length || 49;
+    const totalTeams = scoreboardData.length || 0;
     let totalContestants = 0;
     let totalSolves = 0;
-    
+
     scoreboardData.forEach(t => {
       totalContestants += (t.members ? t.members.length : 1);
       totalSolves += (t.total_solves || 0);
     });
 
-    const totalChallenges = challengesData.length || 80;
+    const totalChallenges = challengesData.length || 0;
     const solvedChallenges = challengesData.filter(c => c.solves_count > 0).length;
 
     const elTeams = document.getElementById("stat-total-teams");
     const elContestants = document.getElementById("stat-total-contestants");
     const elSolves = document.getElementById("stat-total-solves");
     const elChallenges = document.getElementById("stat-total-challenges");
+    const elTopScore = document.getElementById("stat-top-score");
+    const elTopTeam = document.getElementById("stat-top-team");
+    const elBloodCount = document.getElementById("stat-blood-count");
     const elChampion = document.getElementById("stat-blood-champion");
 
-    if (elTeams) elTeams.textContent = totalTeams;
-    if (elContestants) elContestants.textContent = totalContestants;
-    if (elSolves) elSolves.textContent = totalSolves;
-    if (elChallenges) elChallenges.textContent = `${solvedChallenges} / ${totalChallenges}`;
+    if (elTeams) elTeams.textContent = totalTeams.toLocaleString();
+    if (elContestants) elContestants.textContent = `${totalContestants.toLocaleString()} contestants`;
+    if (elSolves) elSolves.textContent = totalSolves.toLocaleString();
+    if (elChallenges) elChallenges.textContent = `${solvedChallenges} of ${totalChallenges} challenges solved`;
 
-    if (elChampion && outroData.top_blood_champion) {
+    if (scoreboardData.length > 0) {
+      const top = scoreboardData[0];
+      if (elTopScore) elTopScore.textContent = (top.score || 0).toLocaleString();
+      if (elTopTeam) elTopTeam.textContent = `${top.name} · ${top.total_solves || 0} solves`;
+    }
+
+    if (outroData.top_blood_champion) {
       const champ = outroData.top_blood_champion;
-      elChampion.textContent = `${champ.player_name} (${champ.blood_count} 🩸)`;
+      if (elBloodCount) elBloodCount.textContent = (champ.blood_count || 0).toLocaleString();
+      if (elChampion) {
+        const pts = champ.total_blood_points ? ` · ${champ.total_blood_points.toLocaleString()} pts` : "";
+        elChampion.textContent = `${champ.player_name}${pts}`;
+      }
     }
   }
 
   /* ------------------------------------------------------------------
-   * Grand Podium Top 3
+   * Champions Podium (Top 3)
    * ------------------------------------------------------------------ */
   function renderPodium() {
     const podiumEl = document.getElementById("podium-cards");
@@ -115,59 +132,45 @@
     const makeMembers = (team) => {
       if (!team.members || !team.members.length) return "";
       return team.members
-        .map(m => `<span class="member-chip">${escapeHtml(m.name)} <small style="color:var(--color-cyan);">${m.score}p</small></span>`)
+        .map(m => `
+          <div class="podium-member-row">
+            <span class="podium-member-name">${escapeHtml(m.name)}</span>
+            <span class="podium-member-pts">${Number(m.score || 0).toLocaleString()} pts</span>
+          </div>
+        `)
         .join("");
     };
 
-    podiumEl.innerHTML = `
-      <!-- 2nd Place: Silver -->
-      <div class="podium-card silver-podium order-2nd" data-team-id="${second.account_id}">
-        <div class="podium-rank-badge">🥈</div>
-        <div class="podium-team-name">${escapeHtml(second.name)}</div>
-        <div class="podium-score">${second.score.toLocaleString()} <span style="font-size:0.85rem; color:#94a3b8;">PTS</span></div>
-        <div class="podium-stats">
-          <span><i class="fa-solid fa-flag text-secondary"></i> ${second.total_solves || 0} Solves</span>
-          <span><i class="fa-solid fa-users text-secondary"></i> ${second.members?.length || 0} Members</span>
+    const renderCard = (team, rankLabel, cardClass, orderClass) => `
+      <article class="podium-card ${cardClass} ${orderClass}" data-team-id="${team.account_id}" tabindex="0" role="button" aria-label="Inspect ${escapeHtml(team.name)}">
+        <div>
+          <div class="podium-top-row">
+            <span class="podium-rank-label">${rankLabel}</span>
+            <span class="podium-solves-meta">${team.total_solves || 0} solves · ${team.members?.length || 0} members</span>
+          </div>
+          <h3 class="podium-team-name">${escapeHtml(team.name)}</h3>
+          <div class="podium-score">${Number(team.score || 0).toLocaleString()}<span class="podium-score-unit">pts</span></div>
         </div>
         <div class="podium-members">
-          ${makeMembers(second)}
+          ${makeMembers(team)}
         </div>
-      </div>
-
-      <!-- 1st Place: Gold Champion -->
-      <div class="podium-card gold-podium order-1st" data-team-id="${first.account_id}">
-        <div class="podium-rank-badge">🥇</div>
-        <div class="podium-team-name">${escapeHtml(first.name)}</div>
-        <div class="podium-score">${first.score.toLocaleString()} <span style="font-size:0.95rem; color:var(--color-gold);">PTS</span></div>
-        <div class="podium-stats">
-          <span style="color:#ffd666;"><i class="fa-solid fa-trophy"></i> 1ST CHAMPION</span>
-          <span><i class="fa-solid fa-flag text-warning"></i> ${first.total_solves || 0} Solves</span>
-        </div>
-        <div class="podium-members">
-          ${makeMembers(first)}
-        </div>
-      </div>
-
-      <!-- 3rd Place: Bronze -->
-      <div class="podium-card bronze-podium order-3rd" data-team-id="${third.account_id}">
-        <div class="podium-rank-badge">🥉</div>
-        <div class="podium-team-name">${escapeHtml(third.name)}</div>
-        <div class="podium-score">${third.score.toLocaleString()} <span style="font-size:0.85rem; color:#94a3b8;">PTS</span></div>
-        <div class="podium-stats">
-          <span><i class="fa-solid fa-flag" style="color:var(--color-bronze);"></i> ${third.total_solves || 0} Solves</span>
-          <span><i class="fa-solid fa-users" style="color:var(--color-bronze);"></i> ${third.members?.length || 0} Members</span>
-        </div>
-        <div class="podium-members">
-          ${makeMembers(third)}
-        </div>
-      </div>
+      </article>
     `;
 
-    // Click on podium card to view team drawer
+    podiumEl.innerHTML = [
+      renderCard(second, "#02 · Second place", "silver-podium", "order-2nd"),
+      renderCard(first, "#01 · First place", "gold-podium", "order-1st"),
+      renderCard(third, "#03 · Third place", "bronze-podium", "order-3rd")
+    ].join("");
+
     podiumEl.querySelectorAll(".podium-card").forEach(card => {
-      card.addEventListener("click", () => {
-        const teamId = parseInt(card.dataset.teamId, 10);
-        openTeamDrawer(teamId);
+      const open = () => openTeamDrawer(parseInt(card.dataset.teamId, 10));
+      card.addEventListener("click", open);
+      card.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          open();
+        }
       });
     });
   }
@@ -181,15 +184,14 @@
     if (!tbody) return;
 
     if (countEl) {
-      countEl.textContent = `${teams.length} ${teams.length === 1 ? 'Team' : 'Teams'}`;
+      countEl.textContent = `${teams.length} ${teams.length === 1 ? "team" : "teams"}`;
     }
 
     if (!teams.length) {
       tbody.innerHTML = `
         <tr>
-          <td colspan="5" class="text-center py-5 text-muted">
-            <i class="fa-solid fa-magnifying-glass fa-2x mb-3 d-block text-secondary"></i>
-            No teams found matching search criteria.
+          <td colspan="5" class="empty-table-cell">
+            No teams match the current search or filter.
           </td>
         </tr>
       `;
@@ -198,72 +200,50 @@
 
     tbody.innerHTML = teams.map((team, idx) => {
       const rank = team.pos || (idx + 1);
-      let rankBadge = `#${rank < 10 ? '0' + rank : rank}`;
+      const rankFormatted = `#${rank < 10 ? "0" + rank : rank}`;
       let rowClass = "cyra-table-row";
-
-      if (rank === 1) {
-        rankBadge = "🥇 #1";
-        rowClass += " row-rank-1";
-      } else if (rank === 2) {
-        rankBadge = "🥈 #2";
-        rowClass += " row-rank-2";
-      } else if (rank === 3) {
-        rankBadge = "🥉 #3";
-        rowClass += " row-rank-3";
-      }
+      if (rank === 1) rowClass += " row-rank-1";
+      else if (rank === 2) rowClass += " row-rank-2";
+      else if (rank === 3) rowClass += " row-rank-3";
 
       const fbCount = team.first_bloods_count || 0;
-      const fbBadge = fbCount > 0 
-        ? `<span class="first-blood-pill" title="${fbCount} First Blood${fbCount > 1 ? 's' : ''}"><i class="fa-solid fa-droplet"></i> ${fbCount}</span>` 
+      const fbBadge = fbCount > 0
+        ? `<span class="first-blood-marker" title="${fbCount} first blood${fbCount > 1 ? "s" : ""}">${BLOOD_ICON_SVG}<span>${fbCount}</span></span>`
         : "";
 
       const memberNames = team.members ? team.members.map(m => escapeHtml(m.name)).join(", ") : "";
 
       return `
-        <tr class="${rowClass}" data-team-id="${team.account_id}">
-          <td class="text-center cyra-col-rank">
-            <span class="cyra-rank-badge rank-${rank <= 3 ? rank : 'default'}">${rankBadge}</span>
-          </td>
-          <td class="text-start ps-3 cyra-col-team">
-            <div class="d-flex align-items-center flex-wrap">
-              <span class="cyra-team-link fw-bold" style="font-size:1.05rem;">${escapeHtml(team.name)}</span>
+        <tr class="${rowClass}" data-team-id="${team.account_id}" tabindex="0">
+          <td><span class="rank-num">${rankFormatted}</span></td>
+          <td>
+            <div class="team-cell-main">
+              <span class="team-cell-name">${escapeHtml(team.name)}</span>
               ${fbBadge}
             </div>
-            <div class="text-muted small text-truncate" style="max-width: 480px; font-family:'Share Tech Mono', monospace; font-size:0.75rem;">
-              <i class="fa-solid fa-users me-1 text-secondary"></i> ${memberNames}
-            </div>
+            <div class="team-cell-members">${memberNames}</div>
           </td>
-          <td class="text-center cyra-col-solves" style="width: 140px;">
-            <span class="badge bg-dark-subtle border border-secondary-subtle px-2 py-1 font-monospace">
-              ${team.total_solves || 0} solves
-            </span>
-          </td>
-          <td class="text-end pe-4 cyra-col-score" style="width: 160px;">
-            <span class="cyra-score-badge">
-              <span>${team.score.toLocaleString()}</span>
-              <span class="cyra-score-unit">PTS</span>
-            </span>
-          </td>
-          <td class="text-center" style="width: 80px;">
-            <button type="button" class="btn btn-sm btn-outline-info rounded-circle view-team-btn" title="Inspect Team Solves">
-              <i class="fa-solid fa-chevron-right"></i>
-            </button>
-          </td>
+          <td class="cell-solves">${team.total_solves || 0}</td>
+          <td class="cell-score">${Number(team.score || 0).toLocaleString()}<span class="cell-score-unit">pts</span></td>
+          <td class="cell-action">${CHEVRON_RIGHT_SVG}</td>
         </tr>
       `;
     }).join("");
 
-    // Bind row clicks
     tbody.querySelectorAll("tr[data-team-id]").forEach(row => {
-      row.addEventListener("click", () => {
-        const tid = parseInt(row.dataset.teamId, 10);
-        openTeamDrawer(tid);
+      const open = () => openTeamDrawer(parseInt(row.dataset.teamId, 10));
+      row.addEventListener("click", open);
+      row.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          open();
+        }
       });
     });
   }
 
   /* ------------------------------------------------------------------
-   * Interactive ECharts Timeline Graph
+   * Interactive ECharts Timeline Graph (One leading accent + neutral steps)
    * ------------------------------------------------------------------ */
   function initChart() {
     const container = document.getElementById("scoregraph");
@@ -274,6 +254,25 @@
     }
 
     chartInstance = window.echarts.init(container);
+    const light = isLightTheme();
+
+    const leaderColor = light ? "#c92a4c" : "#e14b6a";
+    const winnerName = scoreboardData[0]?.name;
+    const rankColorByTeam = {};
+    scoreboardData.slice(0, 10).forEach((t, index) => {
+      if (index === 0) {
+        rankColorByTeam[t.name] = leaderColor;
+      } else if (index === 1) {
+        rankColorByTeam[t.name] = light ? "#4b5565" : "#a3a9b8";
+      } else if (index === 2) {
+        rankColorByTeam[t.name] = light ? "#6b7487" : "#8790a3";
+      } else {
+        const opacity = Math.max(0.28, 0.62 - (index - 2) * 0.05);
+        rankColorByTeam[t.name] = light
+          ? `rgba(75, 85, 101, ${opacity.toFixed(2)})`
+          : `rgba(122, 130, 150, ${opacity.toFixed(2)})`;
+      }
+    });
 
     const teams = Object.keys(top10Data);
     const series = [];
@@ -283,6 +282,8 @@
       const teamObj = top10Data[tKey];
       if (!teamObj || !teamObj.solves) return;
 
+      const isLeader = teamObj.name === winnerName;
+      const color = rankColorByTeam[teamObj.name] || (light ? "rgba(75, 85, 101, 0.35)" : "rgba(122, 130, 150, 0.35)");
       legendData.push(teamObj.name);
 
       let cumScore = 0;
@@ -297,15 +298,22 @@
       series.push({
         name: teamObj.name,
         type: "line",
-        smooth: true,
-        showSymbol: true,
-        symbolSize: 6,
+        smooth: 0.25,
+        showSymbol: false,
+        symbolSize: 5,
+        z: isLeader ? 10 : 2,
         data: points,
-        itemStyle: {
-          color: getColor(teamObj.name + teamObj.id)
-        },
+        itemStyle: { color },
         lineStyle: {
-          width: 2.5
+          width: isLeader ? 2.5 : 1.5,
+          color
+        },
+        emphasis: {
+          focus: "series",
+          lineStyle: {
+            width: 2.5,
+            color: isLeader ? leaderColor : (light ? "#111827" : "#eef0f5")
+          }
         }
       });
     });
@@ -314,76 +322,107 @@
       backgroundColor: "transparent",
       tooltip: {
         trigger: "axis",
-        backgroundColor: "rgba(12, 14, 28, 0.95)",
-        borderColor: "rgba(255, 195, 120, 0.3)",
+        backgroundColor: light ? "#ffffff" : "#07080d",
+        borderColor: light ? "rgba(17, 24, 39, 0.16)" : "rgba(238, 240, 245, 0.14)",
         borderWidth: 1,
+        padding: [10, 12],
         textStyle: {
-          color: "#f8fafc",
-          fontFamily: "'Share Tech Mono', monospace",
+          color: light ? "#111827" : "#eef0f5",
+          fontFamily: "'IBM Plex Mono', monospace",
           fontSize: 12
         },
         axisPointer: {
-          type: "cross",
-          lineStyle: { color: "#ff6080" },
-          crossStyle: { color: "#38bdf8" }
+          type: "line",
+          lineStyle: {
+            color: light ? "rgba(17, 24, 39, 0.22)" : "rgba(238, 240, 245, 0.22)",
+            width: 1
+          }
         }
       },
       legend: {
         data: legendData,
         type: "scroll",
-        bottom: 10,
+        bottom: 0,
+        icon: "roundRect",
+        itemWidth: 12,
+        itemHeight: 3,
+        itemGap: 16,
         textStyle: {
-          color: "#94a3b8",
-          fontFamily: "'Share Tech Mono', monospace",
+          color: light ? "#4b5565" : "#a3a9b8",
+          fontFamily: "'IBM Plex Mono', monospace",
           fontSize: 12
         },
-        pageIconColor: "#38bdf8",
-        pageTextStyle: { color: "#94a3b8" }
+        pageIconColor: light ? "#4b5565" : "#a3a9b8",
+        pageIconInactiveColor: light ? "#cbd5e1" : "#464d5e",
+        pageTextStyle: { color: light ? "#6b7487" : "#7a8296" }
       },
       grid: {
-        left: "4%",
-        right: "4%",
-        top: "14%",
-        bottom: "16%",
+        left: 12,
+        right: 16,
+        top: 40,
+        bottom: 44,
         containLabel: true
       },
       xAxis: {
         type: "time",
         boundaryGap: false,
         axisLabel: {
-          color: "#94a3b8",
-          fontFamily: "'Share Tech Mono', monospace"
+          color: light ? "#6b7487" : "#7a8296",
+          fontFamily: "'IBM Plex Mono', monospace",
+          fontSize: 11
         },
-        axisLine: { lineStyle: { color: "rgba(255, 255, 255, 0.15)" } },
-        splitLine: { lineStyle: { color: "rgba(255, 255, 255, 0.05)" } }
+        axisLine: { lineStyle: { color: light ? "rgba(17, 24, 39, 0.1)" : "rgba(238, 240, 245, 0.08)" } },
+        axisTick: { show: false },
+        splitLine: { show: false }
       },
       yAxis: {
         type: "value",
         axisLabel: {
-          color: "#94a3b8",
-          fontFamily: "'Share Tech Mono', monospace"
+          color: light ? "#6b7487" : "#7a8296",
+          fontFamily: "'IBM Plex Mono', monospace",
+          fontSize: 11
         },
-        axisLine: { lineStyle: { color: "rgba(255, 255, 255, 0.15)" } },
-        splitLine: { lineStyle: { color: "rgba(255, 255, 255, 0.05)", type: "dashed" } }
+        axisLine: { show: false },
+        axisTick: { show: false },
+        splitLine: { lineStyle: { color: light ? "rgba(17, 24, 39, 0.08)" : "rgba(238, 240, 245, 0.06)", type: "solid" } }
       },
       dataZoom: [
         {
           type: "slider",
-          height: 18,
-          top: 10,
-          fillerColor: "rgba(255, 96, 128, 0.2)",
-          borderColor: "rgba(255, 255, 255, 0.1)",
-          textStyle: { color: "#94a3b8" },
-          handleStyle: { color: "#ff6080" }
+          height: 16,
+          top: 6,
+          backgroundColor: light ? "#eef1f6" : "#07080d",
+          fillerColor: light ? "rgba(17, 24, 39, 0.08)" : "rgba(238, 240, 245, 0.08)",
+          borderColor: light ? "rgba(17, 24, 39, 0.1)" : "rgba(238, 240, 245, 0.08)",
+          dataBackground: {
+            lineStyle: { color: light ? "rgba(17, 24, 39, 0.18)" : "rgba(238, 240, 245, 0.16)" },
+            areaStyle: { color: light ? "rgba(17, 24, 39, 0.04)" : "rgba(238, 240, 245, 0.04)" }
+          },
+          selectedDataBackground: {
+            lineStyle: { color: leaderColor },
+            areaStyle: { color: light ? "rgba(201, 42, 76, 0.12)" : "rgba(225, 75, 106, 0.12)" }
+          },
+          handleStyle: {
+            color: light ? "#4b5565" : "#a3a9b8",
+            borderColor: light ? "#111827" : "#eef0f5"
+          },
+          textStyle: {
+            color: light ? "#6b7487" : "#7a8296",
+            fontFamily: "'IBM Plex Mono', monospace",
+            fontSize: 11
+          }
         }
       ],
       series: series
     };
 
     chartInstance.setOption(option);
-    window.addEventListener("resize", () => {
-      if (chartInstance) chartInstance.resize();
-    });
+    if (!resizeBound) {
+      resizeBound = true;
+      window.addEventListener("resize", () => {
+        if (chartInstance) chartInstance.resize();
+      });
+    }
   }
 
   /* ------------------------------------------------------------------
@@ -398,78 +437,68 @@
     const titleEl = document.getElementById("drawer-team-name");
     const bodyEl = document.getElementById("drawer-body-content");
 
-    if (!drawer || !backdrop) return;
+    if (!drawer || !backdrop || !titleEl || !bodyEl) return;
 
     titleEl.textContent = team.name;
 
-    // Member cards
     const memberChips = (team.members || []).map(m => `
-      <div class="col-6 mb-2">
-        <div class="p-2 border rounded border-secondary-subtle bg-dark-subtle d-flex justify-content-between align-items-center">
-          <span class="small font-monospace text-truncate">${escapeHtml(m.name)}</span>
-          <span class="badge bg-primary-subtle text-primary border border-primary-subtle">${m.score}p</span>
-        </div>
+      <div class="drawer-member-card">
+        <span class="drawer-member-name">${escapeHtml(m.name)}</span>
+        <span class="drawer-member-pts">${Number(m.score || 0).toLocaleString()} pts</span>
       </div>
     `).join("");
 
-    // Solves list
     const solves = teamSolvesMap[teamId] || team.solves || [];
-    const solvesHtml = solves.length ? solves.map((s, idx) => {
-      const fbBadge = s.is_first_blood 
-        ? `<span class="badge bg-danger ms-2"><i class="fa-solid fa-droplet"></i> FIRST BLOOD</span>`
+    const solvesHtml = solves.length ? solves.map(s => {
+      const fbBadge = s.is_first_blood
+        ? `<span class="first-blood-marker" title="First blood">${BLOOD_ICON_SVG}<span>First blood</span></span>`
         : "";
       const cat = s.category || "General";
-      const catClass = cat.split(" ")[0];
 
       return `
-        <div class="solve-item ${s.is_first_blood ? 'is-fb' : ''}">
-          <div style="flex:1;">
-            <div class="d-flex align-items-center flex-wrap gap-1">
-              <span class="category-tag ${catClass}">${cat}</span>
-              <strong style="color:#f8fafc; font-size:0.95rem;">${escapeHtml(s.challenge_name)}</strong>
+        <div class="solve-item ${s.is_first_blood ? "is-fb" : ""}">
+          <div style="min-width: 0; flex: 1;">
+            <div class="solve-item-title-row">
+              <span class="category-tag">${escapeHtml(cat)}</span>
+              <span class="solve-item-name">${escapeHtml(s.challenge_name)}</span>
               ${fbBadge}
             </div>
-            <div class="solve-meta mt-1">
-              <span><i class="fa-solid fa-user me-1"></i>${escapeHtml(s.user_name || 'Team')}</span> &bull; 
-              <span><i class="fa-regular fa-clock me-1"></i>${formatDate(s.date)}</span>
+            <div class="solve-meta">
+              ${escapeHtml(s.user_name || "Team")} &middot; ${formatDate(s.date)}
             </div>
           </div>
-          <div class="text-end">
-            <span class="badge bg-success-subtle text-success border border-success-subtle font-monospace" style="font-size:0.85rem;">
-              +${s.value} PTS
-            </span>
-          </div>
+          <div class="solve-pts">+${Number(s.value || 0).toLocaleString()} pts</div>
         </div>
       `;
-    }).join("") : `<div class="text-muted text-center py-4">No solves recorded for this team.</div>`;
+    }).join("") : `<div class="empty-table-cell">No solves recorded for this team.</div>`;
 
     bodyEl.innerHTML = `
       <div class="drawer-stats-row">
         <div class="drawer-mini-stat">
-          <div class="val text-warning">#${team.pos || '--'}</div>
-          <div class="lbl">Final Rank</div>
+          <div class="val">#${team.pos || "--"}</div>
+          <div class="lbl">Final rank</div>
         </div>
         <div class="drawer-mini-stat">
-          <div class="val text-info">${team.score.toLocaleString()}</div>
-          <div class="lbl">Total Points</div>
+          <div class="val">${Number(team.score || 0).toLocaleString()}</div>
+          <div class="lbl">Points</div>
         </div>
         <div class="drawer-mini-stat">
-          <div class="val text-success">${solves.length}</div>
-          <div class="lbl">Flags Captured</div>
+          <div class="val">${solves.length}</div>
+          <div class="lbl">Flags captured</div>
         </div>
       </div>
 
-      <div class="drawer-section-title">
-        <span><i class="fa-solid fa-users me-2"></i>TEAM ROSTER</span>
-        <span class="badge bg-secondary-subtle text-secondary">${team.members?.length || 0} Members</span>
+      <div class="drawer-section-header">
+        <span class="drawer-section-title">Team roster</span>
+        <span class="drawer-section-count">${team.members?.length || 0} members</span>
       </div>
-      <div class="row g-2 mb-4">
+      <div class="drawer-roster-grid">
         ${memberChips}
       </div>
 
-      <div class="drawer-section-title">
-        <span><i class="fa-solid fa-flag-checkered me-2"></i>SOLVED CHALLENGES</span>
-        <span class="badge bg-secondary-subtle text-secondary">${solves.length} Solves</span>
+      <div class="drawer-section-header">
+        <span class="drawer-section-title">Solved challenges</span>
+        <span class="drawer-section-count">${solves.length} solves</span>
       </div>
       <div class="solves-stream">
         ${solvesHtml}
@@ -477,6 +506,7 @@
     `;
 
     drawer.classList.add("active");
+    drawer.setAttribute("aria-hidden", "false");
     backdrop.classList.add("active");
     document.body.style.overflow = "hidden";
   }
@@ -484,19 +514,21 @@
   function closeTeamDrawer() {
     const drawer = document.getElementById("team-drawer");
     const backdrop = document.getElementById("team-drawer-backdrop");
-    if (drawer) drawer.classList.remove("active");
+    if (drawer) {
+      drawer.classList.remove("active");
+      drawer.setAttribute("aria-hidden", "true");
+    }
     if (backdrop) backdrop.classList.remove("active");
     document.body.style.overflow = "";
   }
 
   /* ------------------------------------------------------------------
-   * Challenges Overview
+   * Challenges Matrix
    * ------------------------------------------------------------------ */
   function renderChallengesOverview() {
     const container = document.getElementById("categories-container");
     if (!container || !challengesData.length) return;
 
-    // Group challenges by category
     const cats = {};
     challengesData.forEach(c => {
       const cat = c.category || "General";
@@ -513,43 +545,37 @@
         const isUntouched = ch.solves_count === 0;
         const fbSolver = ch.first_blood ? escapeHtml(ch.first_blood.team_name) : "Unclaimed";
         return `
-          <div class="d-flex justify-content-between align-items-center py-2 px-3 border-bottom border-secondary-subtle ${isUntouched ? 'opacity-50' : ''}">
-            <div>
-              <span class="fw-semibold text-light">${escapeHtml(ch.name)}</span>
-              <div class="small text-muted font-monospace" style="font-size:0.75rem;">
-                ${isUntouched ? '<span class="text-danger">● UNTOUCHED</span>' : `<span>🩸 Blood: ${fbSolver}</span>`}
+          <div class="challenge-row ${isUntouched ? "is-unsolved" : ""}">
+            <div class="challenge-info">
+              <div class="challenge-name">${escapeHtml(ch.name)}</div>
+              <div class="challenge-blood ${isUntouched ? "challenge-blood--unsolved" : "challenge-blood--claimed"}">
+                ${isUntouched
+                  ? `<span>Unsolved</span>`
+                  : `${BLOOD_ICON_SVG}<span>${fbSolver}</span>`}
               </div>
             </div>
-            <div class="text-end">
-              <span class="badge bg-dark-subtle border border-secondary-subtle font-monospace me-2">${ch.value} PTS</span>
-              <span class="badge ${ch.solves_count > 0 ? 'bg-success-subtle text-success' : 'bg-secondary-subtle text-secondary'} font-monospace">
-                ${ch.solves_count} solves
-              </span>
+            <div class="challenge-metrics">
+              <div class="challenge-pts">${Number(ch.value || 0).toLocaleString()} pts</div>
+              <div class="challenge-solves">${ch.solves_count} ${ch.solves_count === 1 ? "solve" : "solves"}</div>
             </div>
           </div>
         `;
       }).join("");
 
       return `
-        <div class="col-md-6 col-lg-4 mb-4">
-          <div class="card h-100 bg-dark-subtle border-secondary-subtle" style="backdrop-filter: blur(8px);">
-            <div class="card-header border-secondary-subtle d-flex justify-content-between align-items-center">
-              <h5 class="mb-0 text-light font-monospace" style="font-size:1.1rem;">
-                <i class="fa-solid fa-folder-open text-primary me-2"></i>${catName}
-              </h5>
-              <span class="badge bg-primary-subtle text-primary border border-primary-subtle font-monospace">
-                ${solvedCount}/${chals.length}
-              </span>
-            </div>
-            <div class="card-body p-0" style="max-height: 280px; overflow-y: auto;">
-              ${items}
-            </div>
-            <div class="card-footer border-secondary-subtle text-muted small font-monospace d-flex justify-content-between">
-              <span>${chals.length} Challenges</span>
-              <span>Total ${totalPoints} PTS</span>
-            </div>
+        <article class="category-card">
+          <div class="category-card-header">
+            <h3 class="category-card-title">${escapeHtml(catName)}</h3>
+            <span class="category-card-ratio">${solvedCount}/${chals.length} solved</span>
           </div>
-        </div>
+          <div class="category-card-list">
+            ${items}
+          </div>
+          <div class="category-card-footer">
+            <span>${chals.length} challenges</span>
+            <span>${totalPoints.toLocaleString()} pts total</span>
+          </div>
+        </article>
       `;
     }).join("");
 
@@ -561,13 +587,13 @@
    * ------------------------------------------------------------------ */
   function bindEvents() {
     const searchInput = document.getElementById("search-team");
-    const filterPills = document.querySelectorAll(".filter-pill");
+    const filterTabs = document.querySelectorAll(".filter-tab");
 
     let currentFilter = "all";
 
     function applyFilter() {
       const q = (searchInput?.value || "").toLowerCase().trim();
-      let filtered = scoreboardData.filter(team => {
+      const filtered = scoreboardData.filter(team => {
         const nameMatch = team.name.toLowerCase().includes(q);
         const memberMatch = team.members?.some(m => m.name.toLowerCase().includes(q));
         if (q && !nameMatch && !memberMatch) return false;
@@ -589,21 +615,41 @@
       searchInput.addEventListener("input", applyFilter);
     }
 
-    filterPills.forEach(pill => {
-      pill.addEventListener("click", () => {
-        filterPills.forEach(p => p.classList.remove("active"));
-        pill.classList.add("active");
-        currentFilter = pill.dataset.filter || "all";
+    filterTabs.forEach(tab => {
+      tab.addEventListener("click", () => {
+        filterTabs.forEach(t => t.classList.remove("active"));
+        tab.classList.add("active");
+        currentFilter = tab.dataset.filter || "all";
         applyFilter();
       });
     });
 
-    // Drawer close events
     document.getElementById("drawer-close-btn")?.addEventListener("click", closeTeamDrawer);
     document.getElementById("team-drawer-backdrop")?.addEventListener("click", closeTeamDrawer);
     document.addEventListener("keydown", (e) => {
       if (e.key === "Escape") closeTeamDrawer();
     });
+
+    const themeBtn = document.getElementById("theme-toggle-btn");
+    const syncThemeButton = () => {
+      if (!themeBtn) return;
+      const light = isLightTheme();
+      themeBtn.setAttribute("aria-label", light ? "Switch to dark mode" : "Switch to light mode");
+      themeBtn.setAttribute("title", light ? "Switch to dark mode" : "Switch to light mode");
+    };
+    syncThemeButton();
+
+    if (themeBtn) {
+      themeBtn.addEventListener("click", () => {
+        const nextTheme = isLightTheme() ? "dark" : "light";
+        document.documentElement.setAttribute("data-bs-theme", nextTheme);
+        try {
+          localStorage.setItem("cyra-showcase-theme", nextTheme);
+        } catch (e) {}
+        syncThemeButton();
+        initChart();
+      });
+    }
   }
 
   function escapeHtml(str) {
@@ -620,7 +666,7 @@
     if (!isoStr) return "";
     try {
       const d = new Date(isoStr);
-      return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
     } catch {
       return isoStr;
     }

@@ -2,130 +2,435 @@
 <html lang="en" data-bs-theme="dark">
 <head>
   <meta charset="utf-8">
-  <title>CYRA CTF 2026 // Closing Ceremony · Grand Escape</title>
+  <title>CyRA CTF 2026 — Closing Ceremony</title>
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <link rel="shortcut icon" href="assets/img/favicon.ico" type="image/x-icon">
-  
+  <link rel="icon" type="image/png" sizes="64x64" href="assets/img/cyra_favicon.png">
+  <link rel="icon" href="assets/img/favicon.ico" sizes="any">
+  <link rel="apple-touch-icon" href="assets/img/cyra_favicon.png">
+
   <!-- Typography -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;700;800;900&family=Share+Tech+Mono&family=Space+Mono:wght@400;700&family=Noto+Sans+JP:wght@400;500;700;900&display=swap" rel="stylesheet">
-  
-  <!-- FontAwesome -->
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Noto+Sans+JP:wght@400;500&display=swap" rel="stylesheet">
+
+  <!-- FontAwesome (used by dynamic slide icons inside cyra_outro.js) -->
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-  
-  <!-- Compiled CyRA Theme & Outro Stylesheet -->
+
+  <!-- Base CyRA Theme -->
   <link rel="stylesheet" href="assets/css/main.css">
 
   <style>
+    :root {
+      --ink-deepest: #07080d;
+      --ink-bg: #0b0d14;
+      --ink-card: #11141c;
+      --ink-raised: #1a1e28;
+      --ink-hairline: rgba(238, 240, 245, 0.08);
+      --ink-hairline-strong: rgba(238, 240, 245, 0.14);
+      --text-primary: #eef0f5;
+      --text-secondary: #a3a9b8;
+      --text-muted: #7a8296;
+      --accent-crimson: #e14b6a;
+      --accent-gold: #e5b84b;
+      --font-sans: "IBM Plex Sans", "Noto Sans JP", system-ui, -apple-system, sans-serif;
+      --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+      --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
     body {
       margin: 0;
       padding: 0;
       overflow: hidden;
-      background: #060813;
+      background: var(--ink-deepest);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
       user-select: none;
     }
 
-    /* Outro HUD Polish & Controls */
+    /* Top Letterbox Bar (non-overlapping layout) */
+    .cyra-cinematic-bar-top,
+    .cyra-cinematic-bar-bottom {
+      height: 44px;
+      background: var(--ink-deepest);
+      box-shadow: none;
+    }
+
+    .cyra-cinematic-bar-top {
+      border-bottom: 1px solid var(--ink-hairline);
+    }
+
+    .cyra-cinematic-bar-bottom {
+      border-top: 1px solid var(--ink-hairline);
+    }
+
+    .cyra-outro-topbar {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 44px;
+      padding: 0 24px;
+      z-index: 120;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .cyra-topbar-left {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--text-secondary);
+    }
+
+    .cyra-topbar-logo {
+      height: 28px;
+      width: auto;
+      display: block;
+      object-fit: contain;
+      mix-blend-mode: screen;
+      border-radius: 4px;
+    }
+
+    .cyra-topbar-sep {
+      color: var(--text-muted);
+    }
+
+    .cyra-topbar-right {
+      display: inline-flex;
+      align-items: center;
+      gap: 16px;
+    }
+
+    .cyra-track-label {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--text-muted);
+      display: none;
+    }
+
+    @media (min-width: 640px) {
+      .cyra-track-label {
+        display: inline;
+      }
+    }
+
+    .cyra-quick-exit {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 28px;
+      padding: 0 12px;
+      background: var(--ink-raised);
+      border: 1px solid var(--ink-hairline-strong);
+      border-radius: 6px;
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      font-size: 13px;
+      font-weight: 500;
+      text-decoration: none;
+      transition: background-color 150ms var(--ease-out), border-color 150ms var(--ease-out);
+    }
+
+    .cyra-quick-exit:hover {
+      background: #222735;
+      border-color: rgba(238, 240, 245, 0.24);
+      color: var(--text-primary);
+    }
+
+    /* Disable noisy scanlines over text */
+    .cyra-outro-scanlines {
+      display: none !important;
+    }
+
+    /* Keep Tokyo sunset background clearly visible across every ceremony state */
+    .cyra-outro-bg {
+      background: var(--bg-gradient), url("assets/img/weathering-bg.png") center/cover no-repeat !important;
+    }
+
+    .cyra-outro-viewport[data-bg-state="bloom"] {
+      --bg-brightness: 1.02;
+      --bg-contrast: 1.06;
+      --bg-saturate: 1.15;
+      --bg-gradient: linear-gradient(180deg, rgba(11, 13, 20, 0.22) 0%, rgba(45, 22, 36, 0.18) 45%, rgba(11, 13, 20, 0.54) 100%);
+      --scrim-opacity: 0;
+      --petals-opacity: 0.7;
+    }
+
+    .cyra-outro-viewport[data-bg-state="night"] {
+      --bg-brightness: 0.84;
+      --bg-contrast: 1.02;
+      --bg-saturate: 0.85;
+      --bg-gradient: linear-gradient(180deg, rgba(11, 13, 20, 0.34) 0%, rgba(11, 13, 20, 0.42) 50%, rgba(11, 13, 20, 0.62) 100%);
+      --scrim-opacity: 0.24;
+      --rays-opacity: 0.3;
+      --petals-opacity: 0.55;
+    }
+
+    .cyra-outro-viewport[data-bg-state="dusk"] {
+      --bg-brightness: 1.05;
+      --bg-contrast: 1.08;
+      --bg-saturate: 1.18;
+      --bg-gradient: linear-gradient(180deg, rgba(14, 12, 22, 0.2) 0%, rgba(90, 38, 28, 0.2) 45%, rgba(11, 13, 20, 0.52) 100%);
+      --scrim-opacity: 0;
+      --petals-opacity: 0.75;
+    }
+
+    .cyra-outro-viewport[data-bg-state="dawn"] {
+      --bg-brightness: 0.96;
+      --bg-contrast: 1.04;
+      --bg-saturate: 1.1;
+      --bg-gradient: linear-gradient(180deg, rgba(11, 13, 20, 0.26) 0%, rgba(64, 28, 48, 0.22) 45%, rgba(11, 13, 20, 0.56) 100%);
+      --scrim-opacity: 0.08;
+      --petals-opacity: 0.65;
+    }
+
+    /* Unslop Slide Typography & Surfaces */
+    .cyra-outro-viewport {
+      font-family: var(--font-sans);
+      background: var(--ink-deepest);
+    }
+
+    .cyra-jp-tag {
+      font-family: var(--font-mono) !important;
+      font-size: 12px !important;
+      font-weight: 500 !important;
+      letter-spacing: 0.02em !important;
+      color: var(--text-primary) !important;
+      text-shadow: 0 1px 10px rgba(7, 8, 13, 0.85) !important;
+    }
+
+    .cyra-glitch-title {
+      font-family: var(--font-sans) !important;
+      font-weight: 500 !important;
+      text-transform: none !important;
+      letter-spacing: -0.025em !important;
+      color: var(--text-primary) !important;
+      background: none !important;
+      -webkit-background-clip: initial !important;
+      -webkit-text-fill-color: currentColor !important;
+      text-shadow: 0 2px 18px rgba(7, 8, 13, 0.7) !important;
+    }
+
+    .cyra-sub-title {
+      font-family: var(--font-mono) !important;
+      font-size: 14px !important;
+      font-weight: 400 !important;
+      text-transform: none !important;
+      letter-spacing: 0.02em !important;
+      color: var(--text-primary) !important;
+      opacity: 0.9;
+      text-shadow: 0 1px 10px rgba(7, 8, 13, 0.85) !important;
+    }
+
+    .btn-cyra {
+      font-family: var(--font-sans) !important;
+      font-size: 14px !important;
+      font-weight: 500 !important;
+      text-transform: none !important;
+      letter-spacing: 0 !important;
+      border-radius: 8px !important;
+      height: 44px;
+      padding: 0 20px !important;
+      display: inline-flex !important;
+      align-items: center;
+      gap: 8px;
+      transition: background-color 150ms var(--ease-out), border-color 150ms var(--ease-out), transform 120ms var(--ease-out) !important;
+    }
+
+    .btn-cyra--primary {
+      background: var(--text-primary) !important;
+      color: var(--ink-deepest) !important;
+      border: none !important;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2) !important;
+    }
+
+    .btn-cyra--primary:hover {
+      background: #ffffff !important;
+      color: var(--ink-deepest) !important;
+      transform: none !important;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2) !important;
+    }
+
+    .btn-cyra--primary:active {
+      transform: scale(0.98) !important;
+    }
+
+    .btn-cyra--secondary,
+    .btn-cyra--ghost {
+      background: var(--ink-raised) !important;
+      color: var(--text-primary) !important;
+      border: 1px solid var(--ink-hairline-strong) !important;
+      box-shadow: none !important;
+    }
+
+    .btn-cyra--secondary:hover,
+    .btn-cyra--ghost:hover {
+      background: #222735 !important;
+      color: var(--text-primary) !important;
+      transform: none !important;
+    }
+
+    /* Tabular numbers & clean surface steps for slide cards */
+    .cyra-stat-card,
+    .cyra-warroom-tile,
+    .cyra-ref-card,
+    .cyra-untouchable-ref-card,
+    .cyra-podium-card,
+    .cyra-hof-champion-card,
+    .cyra-jp-team-card,
+    .credential-strip,
+    .cyra-credit-photo-card {
+      background: rgba(14, 17, 26, 0.82) !important;
+      backdrop-filter: blur(10px);
+      border: 1px solid var(--ink-hairline-strong) !important;
+      border-radius: 14px !important;
+      box-shadow: none !important;
+    }
+
+    .cyra-podium-1,
+    .cyra-jp-team-card.rank-1 {
+      border-color: rgba(229, 184, 75, 0.45) !important;
+    }
+
+    .cyra-hof-champion-card {
+      border-top: 2px solid var(--accent-crimson) !important;
+    }
+
+    .cyra-photo-glow-ring {
+      display: none !important;
+    }
+
+    .cyra-stat-value,
+    .cyra-ref-points-num,
+    .cyra-podium-score,
+    .cyra-hof-metric-val,
+    .cyra-jp-team-score,
+    .cyra-timeline-time,
+    .cyra-timeline-pts,
+    .cyra-hud-counter {
+      font-variant-numeric: tabular-nums !important;
+      font-family: var(--font-mono) !important;
+    }
+
+    /* Bottom Control Bar */
     .cyra-outro-hud {
       position: fixed;
-      bottom: 24px;
+      bottom: 20px;
       left: 50%;
       transform: translateX(-50%);
       display: flex !important;
+      visibility: visible !important;
+      opacity: 1 !important;
+      pointer-events: auto !important;
       align-items: center;
-      gap: 10px;
-      padding: 8px 16px;
-      background: rgba(12, 13, 28, 0.82);
-      border: 1px solid rgba(255, 195, 120, 0.25);
-      border-radius: 30px;
-      backdrop-filter: blur(12px);
-      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.7);
-      z-index: 100;
-      transition: opacity 0.3s ease, transform 0.3s ease;
+      gap: 8px;
+      padding: 8px 12px;
+      background: var(--ink-card);
+      border: 1px solid var(--ink-hairline-strong);
+      border-radius: 12px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+      z-index: 120;
     }
 
     .cyra-hud-btn {
-      background: transparent;
-      border: 1px solid rgba(255, 255, 255, 0.12);
-      color: #f8fafc;
-      width: 36px;
-      height: 36px;
-      border-radius: 50%;
+      background: var(--ink-raised);
+      border: 1px solid var(--ink-hairline);
+      color: var(--text-secondary);
+      width: 32px;
+      height: 32px;
+      border-radius: 6px;
       display: inline-flex;
       align-items: center;
       justify-content: center;
       cursor: pointer;
-      font-size: 0.9rem;
-      transition: all 0.2s ease;
+      font-size: 13px;
+      transition: background-color 150ms var(--ease-out), color 150ms var(--ease-out), border-color 150ms var(--ease-out), transform 120ms var(--ease-out);
       text-decoration: none;
+      box-shadow: none;
     }
 
     .cyra-hud-btn:hover {
-      background: rgba(255, 96, 128, 0.2);
-      border-color: #ff6080;
-      color: #fff;
-      transform: scale(1.08);
+      background: #222735;
+      border-color: var(--ink-hairline-strong);
+      color: var(--text-primary);
+      transform: none;
+      box-shadow: none;
+    }
+
+    .cyra-hud-btn:active {
+      transform: scale(0.97);
     }
 
     .cyra-hud-btn.text-link {
       width: auto;
-      border-radius: 18px;
-      padding: 0 14px;
-      font-family: 'Share Tech Mono', monospace;
-      font-size: 0.8rem;
+      border-radius: 6px;
+      padding: 0 12px;
+      font-family: var(--font-sans);
+      font-size: 13px;
+      font-weight: 500;
       gap: 6px;
     }
 
     .cyra-hud-counter {
-      font-family: 'Share Tech Mono', monospace;
-      font-size: 0.88rem;
-      color: #38bdf8;
-      padding: 0 10px;
-      letter-spacing: 0.08em;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text-secondary);
+      padding: 0 8px;
+      min-width: 60px;
+      text-align: center;
+      letter-spacing: 0.02em;
     }
 
-    /* Top Quick Exit Pill */
-    .cyra-quick-exit {
-      position: fixed;
-      top: 18px;
-      right: 24px;
-      z-index: 100;
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      padding: 6px 14px;
-      background: rgba(15, 17, 34, 0.75);
-      border: 1px solid rgba(255, 255, 255, 0.15);
-      border-radius: 20px;
-      color: #94a3b8;
-      font-family: 'Share Tech Mono', monospace;
-      font-size: 0.82rem;
-      text-decoration: none;
-      backdrop-filter: blur(8px);
-      transition: all 0.2s ease;
-    }
-
-    .cyra-quick-exit:hover {
-      color: #f8fafc;
-      border-color: #ff6080;
-      background: rgba(255, 96, 128, 0.15);
-    }
-
-    /* Subtle help pill */
+    /* Keycap Shortcut Legend */
     .cyra-nav-hint {
       position: fixed;
       bottom: 24px;
       right: 24px;
-      z-index: 90;
-      font-family: 'Share Tech Mono', monospace;
-      font-size: 0.75rem;
-      color: #64748b;
-      background: rgba(10, 11, 24, 0.6);
-      padding: 4px 10px;
-      border-radius: 12px;
-      border: 1px solid rgba(255, 255, 255, 0.06);
+      z-index: 110;
+      display: none;
+      align-items: center;
+      gap: 12px;
+      font-family: var(--font-sans);
+      font-size: 12px;
+      color: var(--text-muted);
       pointer-events: none;
+    }
+
+    @media (min-width: 1024px) {
+      .cyra-nav-hint {
+        display: inline-flex;
+      }
+    }
+
+    .cyra-hint-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .cyra-keycap {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      height: 20px;
+      min-width: 20px;
+      padding: 0 5px;
+      background: var(--ink-card);
+      border: 1px solid var(--ink-hairline-strong);
+      border-radius: 4px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-secondary);
+    }
+
+    a:focus-visible,
+    button:focus-visible {
+      outline: 2px solid var(--accent-crimson);
+      outline-offset: 2px;
     }
   </style>
 </head>
@@ -135,27 +440,32 @@
   <div class="cyra-cinematic-bar-top"></div>
   <div class="cyra-cinematic-bar-bottom"></div>
 
-  <div class="cyra-outro-hud-left">
-    CYRA<span>_</span>CTF // CLOSING CEREMONY
-  </div>
+  <!-- Non-overlapping Top Bar -->
+  <header class="cyra-outro-topbar">
+    <div class="cyra-topbar-left">
+      <img src="assets/img/cyra_logo.jpeg" alt="CyRA CTF logo" class="cyra-topbar-logo">
+      <span>CyRA CTF 2026</span>
+      <span class="cyra-topbar-sep">&middot;</span>
+      <span>Closing ceremony</span>
+    </div>
 
-  <div class="cyra-outro-watermark">
-    <span>●</span> CYRA BROADCAST // 天気の子 · GRAND ESCAPE
-  </div>
-
-  <!-- Quick exit to Scoreboard -->
-  <a href="index.html" class="cyra-quick-exit" title="Return to Scoreboard">
-    <i class="fa-solid fa-arrow-left"></i>
-    <span>SCOREBOARD</span>
-  </a>
+    <div class="cyra-topbar-right">
+      <span class="cyra-track-label">RADWIMPS ft. Toko Miura — Grand Escape</span>
+      <a href="index.html" class="cyra-quick-exit" title="Return to scoreboard">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path d="M19 12H5M12 19l-7-7 7-7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <span>Scoreboard</span>
+      </a>
+    </div>
+  </header>
 
   <div class="cyra-outro-bg"></div>
   <div class="cyra-night-scrim"></div>
   <div class="cyra-outro-rays"></div>
-  <div class="cyra-outro-scanlines"></div>
 
   <!-- Falling Sakura Petals Particle Layer -->
-  <canvas id="cyra-sakura-canvas" class="cyra-sakura-canvas" style="z-index: 5; opacity: 0.75;"></canvas>
+  <canvas id="cyra-sakura-canvas" class="cyra-sakura-canvas" style="z-index: 5; opacity: 0.65;"></canvas>
 
   <!-- Katana Slash Wipe Effect Layer -->
   <div id="cyra-katana-slash" class="cyra-katana-slash"></div>
@@ -165,32 +475,40 @@
     <!-- Smoothly animated and sequenced by cyra_outro.js -->
   </div>
 
-  <!-- Floating Bottom HUD Navigation Controls -->
+  <!-- Bottom Playback Controls -->
   <div class="cyra-outro-hud" id="cyra-outro-hud">
-    <button type="button" class="cyra-hud-btn" id="btn-hud-prev" title="Previous Slide (← / PageUp)">
-      <i class="fa-solid fa-chevron-left"></i>
+    <button type="button" class="cyra-hud-btn" id="btn-hud-prev" title="Previous slide (Left arrow)" aria-label="Previous slide">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <path d="M15 18l-6-6 6-6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
     </button>
-    <button type="button" class="cyra-hud-btn" id="btn-hud-play" title="Auto Play / Pause (Space / K)">
+    <button type="button" class="cyra-hud-btn" id="btn-hud-play" title="Play or pause (Space)" aria-label="Play or pause">
       <i class="fa-solid fa-play" id="btn-hud-play-icon"></i>
     </button>
-    <button type="button" class="cyra-hud-btn" id="btn-hud-next" title="Next Slide (→ / Enter / PageDown)">
-      <i class="fa-solid fa-chevron-right"></i>
+    <button type="button" class="cyra-hud-btn" id="btn-hud-next" title="Next slide (Right arrow)" aria-label="Next slide">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <path d="M9 18l6-6-6-6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
     </button>
     <div class="cyra-hud-counter" id="cyra-hud-counter">1 / --</div>
-    <button type="button" class="cyra-hud-btn" id="btn-hud-sound" title="Toggle Sound (M)">
+    <button type="button" class="cyra-hud-btn" id="btn-hud-sound" title="Toggle audio (M)" aria-label="Toggle audio">
       <i class="fa-solid fa-volume-high" id="btn-hud-sound-icon"></i>
     </button>
-    <button type="button" class="cyra-hud-btn" id="btn-hud-fullscreen" title="Toggle Fullscreen (F)">
-      <i class="fa-solid fa-expand"></i>
+    <button type="button" class="cyra-hud-btn" id="btn-hud-fullscreen" title="Toggle fullscreen (F)" aria-label="Toggle fullscreen">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
     </button>
-    <a href="index.html" class="cyra-hud-btn text-link" title="Exit Presentation (ESC)">
-      <i class="fa-solid fa-trophy"></i>
-      <span>Scores</span>
+    <a href="index.html" class="cyra-hud-btn text-link" title="Exit to scoreboard (Esc)">
+      <span>Standings</span>
     </a>
   </div>
 
-  <div class="cyra-nav-hint">
-    [Space] Play/Pause &nbsp;|&nbsp; [← / →] Slides &nbsp;|&nbsp; [M] Audio &nbsp;|&nbsp; [F] Fullscreen
+  <div class="cyra-nav-hint" aria-hidden="true">
+    <span class="cyra-hint-item"><kbd class="cyra-keycap">Space</kbd> Play</span>
+    <span class="cyra-hint-item"><kbd class="cyra-keycap">&larr;</kbd><kbd class="cyra-keycap">&rarr;</kbd> Slides</span>
+    <span class="cyra-hint-item"><kbd class="cyra-keycap">M</kbd> Audio</span>
+    <span class="cyra-hint-item"><kbd class="cyra-keycap">F</kbd> Fullscreen</span>
   </div>
 </div>
 
